@@ -1,0 +1,240 @@
+import { useEffect, useRef, useState } from "react";
+import api from "../api";
+import { Link, useParams } from "react-router";
+
+const API_URL = "http://localhost:3000/api/tasks";
+
+const statusClass = {
+  "To do": "bg-[#5d6970]",
+  "In progress": "bg-[#2d527c]",
+  Done: "bg-[#2f865c]",
+};
+
+const TaskDetails = () => {
+  const { taskId } = useParams();
+  const [request, setRequest] = useState({
+    taskId: null,
+    task: null,
+    error: "",
+  });
+  const [uploading, setUploading] = useState(false);
+  const [deletingAttachmentId, setDeletingAttachmentId] = useState(null);
+  const [attachmentError, setAttachmentError] = useState("");
+  const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    let isCurrentRequest = true;
+
+    api
+      .get(`${API_URL}/${taskId}`)
+      .then(({ data }) => {
+        if (isCurrentRequest) {
+          setRequest({ taskId, task: data, error: "" });
+        }
+      })
+      .catch((requestError) => {
+        if (isCurrentRequest) {
+          setRequest({
+            taskId,
+            task: null,
+            error:
+              requestError.response?.data?.message ??
+              "Unable to load task details.",
+          });
+        }
+      });
+
+    return () => {
+      isCurrentRequest = false;
+    };
+  }, [taskId]);
+
+  const handleAttachmentChange = async (event) => {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    if (!files.length) return;
+
+    setUploading(true);
+    setAttachmentError("");
+
+    const formData = new FormData();
+    files.forEach((file) => formData.append("files", file));
+
+    try {
+      const { data } = await api.post(
+        `${API_URL}/${taskId}/attachments`,
+        formData,
+      );
+      setRequest({ taskId, task: data.task, error: "" });
+    } catch (requestError) {
+      setAttachmentError(
+        requestError.response?.data?.message ?? "Unable to upload attachments.",
+      );
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleAttachmentRemove = async (attachmentId) => {
+    setDeletingAttachmentId(attachmentId);
+    setAttachmentError("");
+
+    try {
+      const { data } = await api.delete(
+        `${API_URL}/${taskId}/attachments/${attachmentId}`,
+      );
+      setRequest({ taskId, task: data.task, error: "" });
+    } catch (requestError) {
+      setAttachmentError(
+        requestError.response?.data?.message ?? "Unable to remove attachment.",
+      );
+    } finally {
+      setDeletingAttachmentId(null);
+    }
+  };
+
+  const isCurrentTask = request.taskId === taskId;
+  const task = isCurrentTask ? request.task : null;
+  const error = isCurrentTask ? request.error : "";
+  const loading = !isCurrentTask;
+
+  return (
+    <main className="mx-auto max-w-4xl px-8 py-8 max-sm:px-4">
+      <Link
+        to="/tasks"
+        className="mb-6 inline-flex rounded-md text-sm font-medium text-[#315477] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#203b5e]"
+      >
+        Back to tasks
+      </Link>
+
+      {loading ? (
+        <p className="mt-5 text-sm text-zinc-600">Loading task...</p>
+      ) : error ? (
+        <p className="mt-5 rounded-lg bg-red-50 p-4 text-sm text-red-700" role="alert">
+          {error}
+        </p>
+      ) : task ? (
+        <article className="mt-5 rounded-[10px] border-2 border-[#929db0] bg-white p-6 sm:p-8">
+          <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
+            <h1 className="text-2xl font-semibold text-[#203b5e]">
+              {task.title}
+            </h1>
+            <span
+              className={`rounded-xl px-4 py-1.5 text-xs font-semibold text-white ${
+                statusClass[task.status] ?? "bg-[#5d6970]"
+              }`}
+            >
+              {task.status}
+            </span>
+          </div>
+
+          <dl className="grid gap-6 border-t border-[#d6dce5] pt-5">
+            <div>
+              <dt className="mb-2 text-sm font-semibold text-[#203b5e]">
+                Description
+              </dt>
+              <dd className="whitespace-pre-wrap text-sm leading-6 text-[#46566d]">
+                {task.description || "No description provided."}
+              </dd>
+            </div>
+            <div>
+              <dt className="mb-2 text-sm font-semibold text-[#203b5e]">
+                Owner
+              </dt>
+              <dd className="text-sm text-[#46566d]">
+                {task.owner || "Unassigned"}
+              </dd>
+            </div>
+          </dl>
+
+          <section className="mt-7 border-t border-[#d6dce5] pt-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-sm font-semibold text-[#203b5e]">
+                Attachments
+              </h2>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*,video/*"
+                multiple
+                className="hidden"
+                onChange={handleAttachmentChange}
+                aria-label="Choose images or videos to attach"
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploading || deletingAttachmentId !== null}
+                className="rounded-md bg-[#315477] px-4 py-2 text-sm font-medium text-white hover:bg-[#203b5e] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {uploading ? "Uploading..." : "Attach files"}
+              </button>
+            </div>
+
+            {attachmentError && (
+              <p className="mt-3 text-sm text-red-700" role="alert">
+                {attachmentError}
+              </p>
+            )}
+
+            {task.attachments?.length ? (
+              <ul className="mt-4 grid gap-4 sm:grid-cols-2">
+                {task.attachments.map((attachment) => (
+                  <li
+                    key={attachment._id ?? attachment.publicId ?? attachment.url}
+                    className="overflow-hidden rounded-lg border border-[#d6dce5]"
+                  >
+                    {attachment.resourceType === "video" ? (
+                      <video
+                        src={attachment.url}
+                        controls
+                        className="max-h-72 w-full bg-black"
+                      >
+                        Your browser does not support video playback.
+                      </video>
+                    ) : (
+                      <img
+                        src={attachment.url}
+                        alt={attachment.name}
+                        className="max-h-72 w-full object-contain"
+                      />
+                    )}
+                    <div className="flex items-center justify-between gap-3 px-3 py-2">
+                      <a
+                        href={attachment.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="min-w-0 truncate text-sm text-[#315477] hover:underline"
+                      >
+                        {attachment.name}
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => handleAttachmentRemove(attachment._id)}
+                        disabled={uploading || deletingAttachmentId !== null}
+                        aria-label={`Remove ${attachment.name}`}
+                        className="shrink-0 rounded px-2 py-1 text-sm font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {deletingAttachmentId === attachment._id
+                          ? "Removing..."
+                          : "Remove"}
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-3 text-sm text-[#46566d]">
+                No attachments yet.
+              </p>
+            )}
+          </section>
+        </article>
+      ) : (
+        <p className="mt-5 text-sm text-zinc-600">Task not found.</p>
+      )}
+    </main>
+  );
+};
+
+export default TaskDetails;
