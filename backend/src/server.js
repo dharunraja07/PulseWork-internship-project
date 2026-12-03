@@ -6,12 +6,16 @@ import taskRouter from "./routes/tasks.js";
 import userRouter from "./routes/users.js";
 import authRouter from "./routes/auth.js";
 import requireAuth from "./middlewares/auth.js";
+import aiRouter from "./routes/ai.js";    
+
 const app = express();
 const PORT = process.env.PORT || 3000;
 const MONGO_URI = process.env.MONGO_URL;
 
 app.use(cors());
 app.use(express.json());
+app.use("/api/ai", aiRouter);
+
 
 app.use((req, res, next) => {
   console.log("Received request:", req.method, req.path);

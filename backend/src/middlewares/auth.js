@@ -8,7 +8,7 @@ const requireAuth = (req, res, next) => {
     }
     const token = header.split(" ")[1];
     try{
-        req.user = jwt.verify(token, 'some-random-long-string');
+        req.user = jwt.verify(token, process.env.JWT_SECRET);
         next();
     }
     catch(err){
