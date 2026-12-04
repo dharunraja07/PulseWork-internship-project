@@ -58,7 +58,7 @@ router.get("/", (req, res) => {
 });
 
 router.get("/:id", (req, res) => {
-  Task.findById(req.params.id)
+  Task.findOne({ _id: req.params.id, userId: req.user.userId })
     .then((task) => {
       if (!task) return res.status(404).json({ message: "Task not found" });
       res.json(task);
@@ -159,7 +159,15 @@ router.post("/", (req, res) => {
 });
 
 router.put("/:id", (req, res) => {
-  Task.findByIdAndUpdate(req.params.id, { $set: req.body }, { new: true, runValidators: true })
+  const allowedFields = ["title", "description", "status", "owner"];
+  const update = Object.fromEntries(
+    allowedFields.filter((field) => Object.hasOwn(req.body, field)).map((field) => [field, req.body[field]])
+  );
+  Task.findOneAndUpdate(
+    { _id: req.params.id, userId: req.user.userId },
+    { $set: update },
+    { new: true, runValidators: true }
+  )
     .then((task) => {
       if (!task) return res.status(404).json({ message: "Task not found" });
       res.json({ message: "Task updated successfully", task });
@@ -168,7 +176,7 @@ router.put("/:id", (req, res) => {
 });
 
 router.delete("/:id", (req, res) => {
-  Task.findByIdAndDelete(req.params.id)
+  Task.findOneAndDelete({ _id: req.params.id, userId: req.user.userId })
     .then((task) => {
       if (!task) return res.status(404).json({ message: "Task not found" });
       res.json({ message: "Deleted successfully", task });

@@ -6,6 +6,9 @@ const requireAuth = (req, res, next) => {
     if(!header || !header.startsWith("Bearer")){
         return res.status(401).json({message: "Login Required"});
     }
+    if (!process.env.JWT_SECRET) {
+        return res.status(500).json({ message: "JWT_SECRET is not configured on the server." });
+    }
     const token = header.split(" ")[1];
     try{
         req.user = jwt.verify(token, process.env.JWT_SECRET);

@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "react-router";
-import axios from "axios";
+import api from "../api";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -23,8 +23,7 @@ const Register = () => {
   const navigate = useNavigate();
 const onSubmit = async(data) => {
     try{
-      await axios.post("http://localhost:3000/api/auth/register",data)
-      alert("register successful, Redirected you to login page")
+      await api.post("/api/auth/register", data)
       navigate("/login")
     }catch(err){
         setError("root", 

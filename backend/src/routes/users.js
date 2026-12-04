@@ -1,16 +1,19 @@
 import { Router } from "express";
 import User from "../models/User.js";
+import requireAuth from "../middlewares/auth.js";
 
 const router = Router();
 
+router.use(requireAuth);
+
 router.get("/", (req, res) => {
-  User.find().select("-password")
+  User.find().select("-passwordHash")
     .then((users) => res.json(users))
     .catch((error) => res.status(500).json({ message: error.message }));
 });
 
 router.get("/:id", (req, res) => {
-  User.findById(req.params.id).select("-password")
+  User.findById(req.params.id).select("-passwordHash")
     .then((user) => {
       if (!user) return res.status(404).json({ message: "User not found" });
       res.json(user);
@@ -24,7 +27,12 @@ router.post("/", (req, res) => {
     return res.status(400).json({ message: "Username, email, and phone number are required" });
   }
 
-  User.create({ username, email, phonenumber })
+  User.create({
+    name: username.trim(),
+    username: username.trim(),
+    email: email.trim().toLowerCase(),
+    phonenumber: phonenumber.trim(),
+  })
     .then((user) => res.status(201).json(user))
     .catch((error) => {
       if (error.code === 11000) return res.status(409).json({ message: "Email already exists" });
@@ -37,7 +45,7 @@ router.put("/:id", (req, res) => {
     req.params.id,
     { $set: { username: req.body.username, email: req.body.email, phonenumber: req.body.phonenumber } },
     { new: true, runValidators: true }
-  ).select("-password")
+  ).select("-passwordHash")
     .then((user) => {
       if (!user) return res.status(404).json({ message: "User not found" });
       res.json({ message: "User updated successfully", Updateduser: user });

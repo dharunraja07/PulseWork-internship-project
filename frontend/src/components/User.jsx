@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router";
 import UserForm from "./UserForm";
 
 
-const API_URL = "http://localhost:3000/api/users";
+const API_URL = "/api/users";
 
 const User = () => {
   const [searchParams] = useSearchParams();

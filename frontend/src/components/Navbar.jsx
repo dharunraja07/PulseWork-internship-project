@@ -4,7 +4,12 @@ import { Link, useSearchParams } from "react-router";
 
 const Navbar = () => {
   const rawData = localStorage.getItem("User");
-  const detail = JSON.parse(rawData);
+  let detail = null;
+  try {
+    detail = rawData ? JSON.parse(rawData) : null;
+  } catch {
+    detail = null;
+  }
   const [searchParams, setSearchParams] = useSearchParams();
   const searchValue = searchParams.get("q") ?? "";
 
@@ -41,7 +46,9 @@ const Navbar = () => {
         />
       </label>
     
-      <h3 className="justify-self-end text-[22px] font-bold text-[#203b5e] no-underline max-sm:text-xl">Hello, {detail.name}</h3>
+      <h3 className="justify-self-end text-[22px] font-bold text-[#203b5e] no-underline max-sm:text-xl">
+        Hello, {detail?.name || detail?.username || "User"}
+      </h3>
     </header>
   );
 };

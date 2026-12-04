@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "react-router";
-import axios from "axios";
+import api from "../api";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -22,7 +22,7 @@ const Login = () => {
   const navigate = useNavigate();
  const onSubmit = async(data) => {
     try{
-      let res=await axios.post("http://localhost:3000/api/auth/login", data)
+      const res = await api.post("/api/auth/login", data)
       
         localStorage.setItem("Token", res.data.token);
         localStorage.setItem("User", JSON.stringify(res.data.user));
