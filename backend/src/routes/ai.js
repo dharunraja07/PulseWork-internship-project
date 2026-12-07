@@ -2,6 +2,7 @@
 import { Router } from "express";
 import { analyzeContent } from "../ai/gemini-text.js";
 import Task from "../models/Task.js";
+import { isWorkspaceMember } from "../utils/workspaceAccess.js";
 
 const router = Router();
 
@@ -38,6 +39,7 @@ router.post("/analyse/:taskId", async (req, res) => {
     const userId = req.user.userId;
     const { taskId } = req.params;
     const { customPrompt = "" } = req.body ?? {};
+    const { workspaceId } = req.query;
 
     if (typeof customPrompt !== "string") {
       return res.status(400).json({
@@ -53,10 +55,18 @@ router.post("/analyse/:taskId", async (req, res) => {
 
     // Retrieve only the task description.
     // Also verify that the task belongs to the logged-in user.
-    const task = await Task.findOne({
-      _id: taskId,
-      userId,
-    }).select("description");
+    if (workspaceId && !(await isWorkspaceMember(userId, workspaceId))) {
+      return res.status(404).json({ message: "Task not found." });
+    }
+
+    const taskFilter = workspaceId
+      ? { _id: taskId, workspaceId }
+      : {
+          _id: taskId,
+          userId,
+          $or: [{ workspaceId: { $exists: false } }, { workspaceId: null }],
+        };
+    const task = await Task.findOne(taskFilter).select("description");
 
     if (!task) {
       return res.status(404).json({

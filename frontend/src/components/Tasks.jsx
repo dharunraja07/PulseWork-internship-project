@@ -7,25 +7,47 @@ const API_URL = "/api/tasks";
 const statusFilters = ["All", "To do", "In progress", "Done"];
 
 const Tasks = () => {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const workspaceId = searchParams.get("workspaceId");
   const searchQuery = (searchParams.get("q") ?? "").trim().toLowerCase();
   const [statusFilter, setStatusFilter] = useState("All");
   const [tasks, setTasks] = useState([]);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingTask, setEditingTask] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loadedWorkspaceId, setLoadedWorkspaceId] = useState(undefined);
   const [error, setError] = useState("");
+  const [workspaces, setWorkspaces] = useState([]);
+  const requestConfig = workspaceId ? { params: { workspaceId } } : undefined;
 
   useEffect(() => {
-    api.get(API_URL)
-      .then(({ data }) => setTasks(data))
-      .catch((requestError) => {
-        setError(
-          requestError.response?.data?.message ??
-            "Unable to load tasks. Check that the API server is running."
-        );
+    let isCurrentRequest = true;
+    api.get(API_URL, workspaceId ? { params: { workspaceId } } : undefined)
+      .then(({ data }) => {
+        if (isCurrentRequest) setTasks(data);
       })
-      .then(() => setLoading(false));
+      .catch((requestError) => {
+        if (isCurrentRequest) {
+          setError(
+            requestError.response?.data?.message ??
+              "Unable to load tasks. Check that the API server is running."
+          );
+        }
+      })
+      .then(() => {
+        if (isCurrentRequest) setLoadedWorkspaceId(workspaceId);
+      });
+
+    return () => {
+      isCurrentRequest = false;
+    };
+  }, [workspaceId]);
+
+  useEffect(() => {
+    api.get("/api/workspaces")
+      .then(({ data }) => setWorkspaces(data))
+      .catch((requestError) => {
+        setError(requestError.response?.data?.message ?? "Unable to load workspaces.");
+      });
   }, []);
 
   const closeForm = () => {
@@ -36,14 +58,16 @@ const Tasks = () => {
   const handleSave = (formData) => {
     setError("");
     const request = editingTask
-      ? api.put(`${API_URL}/${editingTask._id}`, formData)
-      : api.post(API_URL, formData);
+      ? api.put(`${API_URL}/${editingTask._id}`, formData, requestConfig)
+      : workspaceId
+        ? api.post(`${API_URL}/wsTask`, { ...formData, workspaceId })
+        : api.post(API_URL, formData);
 
-    request.then(({ data }) => {
+    return request.then(({ data }) => {
       if (editingTask) {
         setTasks((current) => current.map((task) => task._id === data.task._id ? data.task : task));
       } else {
-        setTasks((current) => [...current, data]);
+        setTasks((current) => [data, ...current]);
       }
       closeForm();
     }).catch((error) => {
@@ -53,7 +77,7 @@ const Tasks = () => {
 
   const handleDelete = (task) => {
     if (!window.confirm(`Delete "${task.title}"?`)) return;
-    api.delete(`${API_URL}/${task._id}`)
+    api.delete(`${API_URL}/${task._id}`, requestConfig)
       .then(() => {
         setTasks((current) => current.filter((item) => item._id !== task._id));
         if (editingTask?._id === task._id) closeForm();
@@ -81,11 +105,38 @@ const Tasks = () => {
     "In progress": "bg-[#2d527c]",
     Done: "bg-[#2f865c]",
   };
+  const selectedWorkspace = workspaces.find((workspace) => workspace._id === workspaceId);
+  const loading = loadedWorkspaceId !== workspaceId;
 
   return (
     <main className="mx-auto max-w-6xl px-8 py-8 max-sm:px-4">
+      <label className="mb-5 flex max-w-sm flex-col gap-2 text-sm font-medium text-[#203b5e]">
+        Task location
+        <select
+          value={workspaceId ?? ""}
+          onChange={(event) => {
+            const nextWorkspaceId = event.target.value;
+            const nextParams = new URLSearchParams(searchParams);
+            setError("");
+            if (nextWorkspaceId) nextParams.set("workspaceId", nextWorkspaceId);
+            else nextParams.delete("workspaceId");
+            setSearchParams(nextParams);
+          }}
+          className="min-h-11 rounded-md border-2 border-[#929db0] bg-white px-3 text-[#242424] focus-visible:outline-2 focus-visible:outline-[#203b5e]"
+        >
+          <option value="">Personal tasks</option>
+          {workspaces.map((workspace) => (
+            <option key={workspace._id} value={workspace._id}>
+              {workspace.name}
+            </option>
+          ))}
+        </select>
+      </label>
+
       <div className="mb-6 flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold text-[#203b5e]">Tasks</h1>
+        <h1 className="text-2xl font-semibold text-[#203b5e]">
+          {selectedWorkspace ? `${selectedWorkspace.name} tasks` : "Tasks"}
+        </h1>
 
         {!isFormOpen && (
           <button
@@ -149,7 +200,7 @@ const Tasks = () => {
                   className="flex min-h-[158px] flex-col rounded-[10px] border-2 border-[#929db0] bg-white p-4"
                 >
                   <Link
-                    to={`/tasks/${task._id}`}
+                    to={`/tasks/${task._id}${workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : ""}`}
                     aria-label={`View details for ${task.title}`}
                     className="group flex flex-1 flex-col rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-[#203b5e] focus-visible:ring-offset-2"
                   >

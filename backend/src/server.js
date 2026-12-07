@@ -7,11 +7,46 @@ import taskRouter from "./routes/tasks.js";
 import userRouter from "./routes/users.js";
 import authRouter from "./routes/auth.js";
 import aiRouter from "./routes/ai.js";
+import workspaceRouter from "./routes/workSpace.js"
 
 import requireAuth from "./middlewares/auth.js";
 import aiRateLimiter from "./middlewares/rateLimit.js";
 
+import http from "http";
+import { Server } from "socket.io";
+
 const app = express();
+const server = http.createServer(app);
+const io = new Server(server);
+
+io.on("connection", (socket) => {
+    console.log("A user connected:", socket.id);
+    //io.emit("connection_message", "Welcome to the Socket.IO server!");
+    
+    socket.on("send_message", (data) => {
+        console.log("Received message:", data);
+        socket.broadcast.emit("receive_message", 
+            {
+                message: data.message,
+                response: "Message received successfully"
+            }
+        );
+    });
+    socket.on("join_room",(roomId) => {
+      console.log("User is needed to join roomId ", roomId);
+      if(roomId){
+        socket.join(roomId)
+        console.log("Added to a room", socket.rooms);
+      }
+
+    })
+
+
+    socket.on("disconnect", () => {
+        console.log("A user disconnected:", socket.id);
+    });
+
+});
 
 const PORT = process.env.PORT || 3000;
 const MONGO_URI = process.env.MONGO_URL;
@@ -37,12 +72,10 @@ app.get("/api/health", (req, res) => {
 });
 
 // AI routes
-app.use(
-  "/api/ai",
-  requireAuth,
-  aiRateLimiter,
-  aiRouter
-);
+app.use("/api/ai",requireAuth, aiRateLimiter, aiRouter);
+
+//Workspace
+app.use("/api/workspaces", requireAuth,workspaceRouter); 
 
 // Task routes
 app.use(
@@ -90,9 +123,13 @@ mongoose
       `MongoDB connected to database: ${mongoose.connection.name}`
     );
 
-    app.listen(PORT, () => {
-      console.log(`API running at http://localhost:${PORT}`);
+    server.listen(PORT, () => {
+      console.log(`Server running at http://localhost:${PORT}`);
     });
+    // server.listen(3000 , () => {
+    //   console.log(`Server Running at http://localhost`)
+    // })
+
   })
   .catch((error) => {
     console.error(

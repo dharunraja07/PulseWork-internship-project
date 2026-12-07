@@ -38,6 +38,10 @@ Open the local URL printed by Vite.
 ## API routes
 - `GET/POST /api/tasks`
 - `GET/PUT/DELETE /api/tasks/:id`
+- `GET/POST /api/workspaces`
+- `GET /api/tasks?workspaceId=<id>` (workspace members only)
+- `POST /api/tasks/wsTask` (creates a task in a workspace the user belongs to)
+- Workspace task detail, update, delete, AI summary, and attachment requests use the same `workspaceId` query parameter.
 - `GET/POST /api/users`
 - `GET/PUT/DELETE /api/users/:id`
 - `POST /api/auth/register`
@@ -47,5 +51,7 @@ Open the local URL printed by Vite.
 ## Database collections
 - `users`: user profiles and hashed login passwords
 - `tasks`: task records
+- `workspaces`: workspace records
+- `wsUserMaps`: user-to-workspace memberships
 
 The code uses Promise `.then()` and `.catch()` for asynchronous operations. No `async`, `await`, or `.finally()` is used in the updated database and authentication flows.

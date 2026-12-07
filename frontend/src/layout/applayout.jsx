@@ -18,6 +18,9 @@ const AppLayout = () => {
             <NavLink to="/tasks" className={navLinkClass}>
               Tasks
             </NavLink>
+            <NavLink to="/workspaces" className={navLinkClass}>
+              Workspaces
+            </NavLink>
             <NavLink to="/user" className={navLinkClass}>
               Users
             </NavLink>

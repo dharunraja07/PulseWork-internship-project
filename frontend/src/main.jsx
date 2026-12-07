@@ -10,6 +10,7 @@ import PublicLayout from './layout/publiclayout.jsx'
 import Login from './pages/login.jsx'
 import Register from './pages/register.jsx'
 import ProtectedRoute from './components/ProtectedRoute.jsx'
+import Workspaces from './components/Workspaces.jsx'
 
 
 createRoot(document.getElementById('root')).render(
@@ -25,6 +26,7 @@ createRoot(document.getElementById('root')).render(
         <Route path="user" element={<User />} />
         <Route path="tasks" element={<Tasks />} />
         <Route path="tasks/:taskId" element={<TaskDetails />} />
+        <Route path="workspaces" element={<Workspaces />} />
            </Route>
       </Route>
     </Routes>

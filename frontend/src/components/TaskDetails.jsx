@@ -1,7 +1,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import api from "../api";
-import { Link, useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 
 const API_URL = "/api/tasks";
 
@@ -13,6 +13,9 @@ const statusClass = {
 
 const TaskDetails = () => {
   const { taskId } = useParams();
+  const [searchParams] = useSearchParams();
+  const workspaceId = searchParams.get("workspaceId");
+  const requestConfig = workspaceId ? { params: { workspaceId } } : undefined;
 
   const [request, setRequest] = useState({
     taskId: null,
@@ -34,9 +37,10 @@ const TaskDetails = () => {
 
   useEffect(() => {
     let isCurrentRequest = true;
+    const queryConfig = workspaceId ? { params: { workspaceId } } : undefined;
 
     api
-      .get(`${API_URL}/${taskId}`)
+      .get(`${API_URL}/${taskId}`, queryConfig)
       .then(({ data }) => {
         if (isCurrentRequest) {
           setRequest({ taskId, task: data, error: "" });
@@ -57,7 +61,7 @@ const TaskDetails = () => {
     return () => {
       isCurrentRequest = false;
     };
-  }, [taskId]);
+  }, [taskId, workspaceId]);
 
   // AI Task Summary
   const handleSummarize = async () => {
@@ -76,7 +80,8 @@ const TaskDetails = () => {
         `/api/ai/analyse/${taskId}`,
         {
           customPrompt: customPrompt.trim(),
-        }
+        },
+        requestConfig,
       );
 
       setSummary(data.result || "The AI did not return a summary.");
@@ -107,7 +112,8 @@ const TaskDetails = () => {
     try {
       const { data } = await api.post(
         `${API_URL}/${taskId}/attachments`,
-        formData
+        formData,
+        requestConfig,
       );
 
       setRequest({ taskId, task: data.task, error: "" });
@@ -129,7 +135,8 @@ const TaskDetails = () => {
 
     try {
       const { data } = await api.delete(
-        `${API_URL}/${taskId}/attachments/${attachmentId}`
+        `${API_URL}/${taskId}/attachments/${attachmentId}`,
+        requestConfig,
       );
 
       setRequest({ taskId, task: data.task, error: "" });
@@ -153,7 +160,7 @@ const TaskDetails = () => {
     <main className="mx-auto max-w-4xl px-8 py-8 max-sm:px-4">
 
       <Link
-        to="/tasks"
+        to={`/tasks${workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : ""}`}
         className="mb-6 inline-flex rounded-md text-sm font-medium text-[#315477] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#203b5e]"
       >
         Back to tasks

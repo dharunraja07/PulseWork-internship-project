@@ -2,6 +2,7 @@ import { Router } from "express";
 import multer from "multer";
 import { v2 as cloudinary } from "cloudinary";
 import Task from "../models/Task.js";
+import { isWorkspaceMember } from "../utils/workspaceAccess.js";
 
 const router = Router();
 const upload = multer({
@@ -42,6 +43,25 @@ const hasCloudinaryConfig = () =>
       process.env.CLOUDINARY_API_SECRET,
   );
 
+const personalTaskFilter = (userId) => ({
+  userId,
+  $or: [{ workspaceId: { $exists: false } }, { workspaceId: null }],
+});
+
+const findAccessibleTask = async (req, taskId) => {
+  const { workspaceId } = req.query;
+
+  if (workspaceId) {
+    if (!(await isWorkspaceMember(req.user.userId, workspaceId))) return null;
+    return Task.findOne({ _id: taskId, workspaceId });
+  }
+
+  return Task.findOne({
+    _id: taskId,
+    ...personalTaskFilter(req.user.userId),
+  });
+};
+
 const parseAttachments = (req, res, next) => {
   upload.array("files", 5)(req, res, (error) => {
     if (error) {
@@ -51,19 +71,32 @@ const parseAttachments = (req, res, next) => {
   });
 };
 
-router.get("/", (req, res) => {
-  Task.find({userId: req.user.userId}).sort({ createdAt: -1 })
-    .then((tasks) => res.json(tasks))
-    .catch((error) => res.status(500).json({ message: error.message }));
+router.get("/", async (req, res) => {
+  try {
+    const { workspaceId } = req.query;
+    if (workspaceId && !(await isWorkspaceMember(req.user.userId, workspaceId))) {
+      return res.status(404).json({ message: "Workspace not found." });
+    }
+
+    const filter = workspaceId
+      ? { workspaceId }
+      : personalTaskFilter(req.user.userId);
+    const tasks = await Task.find(filter).sort({ createdAt: -1 });
+    res.json(tasks);
+  } catch (error) {
+    console.error("Task listing failed:", error);
+    res.status(500).json({ message: "Unable to load tasks." });
+  }
 });
 
-router.get("/:id", (req, res) => {
-  Task.findOne({ _id: req.params.id, userId: req.user.userId })
-    .then((task) => {
-      if (!task) return res.status(404).json({ message: "Task not found" });
-      res.json(task);
-    })
-    .catch((error) => res.status(400).json({ message: "Invalid task ID", error: error.message }));
+router.get("/:id", async (req, res) => {
+  try {
+    const task = await findAccessibleTask(req, req.params.id);
+    if (!task) return res.status(404).json({ message: "Task not found" });
+    res.json(task);
+  } catch (error) {
+    res.status(400).json({ message: "Invalid task ID", error: error.message });
+  }
 });
 
 router.post("/:id/attachments", parseAttachments, async (req, res) => {
@@ -76,10 +109,7 @@ router.post("/:id/attachments", parseAttachments, async (req, res) => {
   }
 
   try {
-    const task = await Task.findOne({
-      _id: req.params.id,
-      userId: req.user.userId,
-    });
+    const task = await findAccessibleTask(req, req.params.id);
     if (!task) return res.status(404).json({ message: "Task not found" });
 
     const attachments = await Promise.all(
@@ -109,10 +139,7 @@ router.delete("/:id/attachments/:attachmentId", async (req, res) => {
   }
 
   try {
-    const task = await Task.findOne({
-      _id: req.params.id,
-      userId: req.user.userId,
-    });
+    const task = await findAccessibleTask(req, req.params.id);
     if (!task) return res.status(404).json({ message: "Task not found" });
 
     const attachment = task.attachments.id(req.params.attachmentId);
@@ -158,30 +185,75 @@ router.post("/", (req, res) => {
     .catch((error) => res.status(400).json({ message: error.message }));
 });
 
-router.put("/:id", (req, res) => {
+router.post("/wsTask", async (req, res) => {
+  const { title, description = "", status = "To do", owner, workspaceId } = req.body;
+  if (!title || !owner || !workspaceId) {
+    return res.status(400).json({
+      message: "Title, owner, and workspace are required.",
+    });
+  }
+
+  try {
+    if (!(await isWorkspaceMember(req.user.userId, workspaceId))) {
+      return res.status(404).json({ message: "Workspace not found." });
+    }
+
+    const task = await Task.create({
+      title,
+      description,
+      status,
+      owner,
+      workspaceId,
+      taskVisibility: "public",
+      userId: req.user.userId,
+    });
+    res.status(201).json(task);
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+});
+
+
+router.put("/:id", async (req, res) => {
   const allowedFields = ["title", "description", "status", "owner"];
   const update = Object.fromEntries(
     allowedFields.filter((field) => Object.hasOwn(req.body, field)).map((field) => [field, req.body[field]])
   );
-  Task.findOneAndUpdate(
-    { _id: req.params.id, userId: req.user.userId },
-    { $set: update },
-    { new: true, runValidators: true }
-  )
-    .then((task) => {
-      if (!task) return res.status(404).json({ message: "Task not found" });
-      res.json({ message: "Task updated successfully", task });
-    })
-    .catch((error) => res.status(400).json({ message: error.message }));
+  try {
+    const { workspaceId } = req.query;
+    if (workspaceId && !(await isWorkspaceMember(req.user.userId, workspaceId))) {
+      return res.status(404).json({ message: "Task not found" });
+    }
+    const taskFilter = workspaceId
+      ? { _id: req.params.id, workspaceId }
+      : { _id: req.params.id, ...personalTaskFilter(req.user.userId) };
+    const task = await Task.findOneAndUpdate(
+      taskFilter,
+      { $set: update },
+      { new: true, runValidators: true },
+    );
+    if (!task) return res.status(404).json({ message: "Task not found" });
+    res.json({ message: "Task updated successfully", task });
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
 });
 
-router.delete("/:id", (req, res) => {
-  Task.findOneAndDelete({ _id: req.params.id, userId: req.user.userId })
-    .then((task) => {
-      if (!task) return res.status(404).json({ message: "Task not found" });
-      res.json({ message: "Deleted successfully", task });
-    })
-    .catch((error) => res.status(400).json({ message: error.message }));
+router.delete("/:id", async (req, res) => {
+  try {
+    const { workspaceId } = req.query;
+    if (workspaceId && !(await isWorkspaceMember(req.user.userId, workspaceId))) {
+      return res.status(404).json({ message: "Task not found" });
+    }
+    const taskFilter = workspaceId
+      ? { _id: req.params.id, workspaceId }
+      : { _id: req.params.id, ...personalTaskFilter(req.user.userId) };
+    const task = await Task.findOneAndDelete(taskFilter);
+    if (!task) return res.status(404).json({ message: "Task not found" });
+    res.json({ message: "Deleted successfully", task });
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
 });
 
 export default router;
