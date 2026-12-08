@@ -15,6 +15,7 @@ import socketAuth from "./sockets/socketAuth.js";
 import socketHandler from "./sockets/socketHandler.js";
 import workspaceHandler from "./sockets/workspaceHandler.js";
 import logger from "./config/logger.js"
+import morgan from 'morgan';
 
 
 import http from "http";
@@ -31,7 +32,17 @@ const io = new Server(server, {
 io.use(socketAuth);
 workspaceHandler(io);
 socketHandler(io);
-app.set("io", io);
+app.set("workspaceHandler", workspaceHandler);
+
+app.use(
+  morgan("combined",{
+    stream: {
+      write : (message) => {
+        logger.http(message.trim());
+      }
+    }
+  })
+);
 
 const PORT = process.env.PORT || 3000;
 const MONGO_URI = process.env.MONGO_URL;
