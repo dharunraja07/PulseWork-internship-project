@@ -48,6 +48,12 @@ const personalTaskFilter = (userId) => ({
   $or: [{ workspaceId: { $exists: false } }, { workspaceId: null }],
 });
 
+const emitWorkspaceTask = (req, event, task) => {
+  if (!task.workspaceId) return;
+  const io = req.app.get("io");
+  if (io) io.to(`workspace:${task.workspaceId}`).emit(event, task);
+};
+
 const findAccessibleTask = async (req, taskId) => {
   const { workspaceId } = req.query;
 
@@ -126,6 +132,7 @@ router.post("/:id/attachments", parseAttachments, async (req, res) => {
 
     task.attachments.push(...attachments);
     await task.save();
+    emitWorkspaceTask(req, "workspace:task-updated", task);
     res.status(201).json({ message: "Attachments uploaded successfully.", task });
   } catch (error) {
     console.error("Task attachment upload failed:", error);
@@ -161,6 +168,7 @@ router.delete("/:id/attachments/:attachmentId", async (req, res) => {
 
     task.attachments.pull(attachment._id);
     await task.save();
+    emitWorkspaceTask(req, "workspace:task-updated", task);
     res.json({ message: "Attachment removed successfully.", task });
   } catch (error) {
     console.error("Task attachment deletion failed:", error);
@@ -207,6 +215,7 @@ router.post("/wsTask", async (req, res) => {
       taskVisibility: "public",
       userId: req.user.userId,
     });
+    emitWorkspaceTask(req, "workspace:task-created", task);
     res.status(201).json(task);
   } catch (error) {
     res.status(400).json({ message: error.message });
@@ -233,6 +242,7 @@ router.put("/:id", async (req, res) => {
       { new: true, runValidators: true },
     );
     if (!task) return res.status(404).json({ message: "Task not found" });
+    emitWorkspaceTask(req, "workspace:task-updated", task);
     res.json({ message: "Task updated successfully", task });
   } catch (error) {
     res.status(400).json({ message: error.message });
@@ -250,6 +260,7 @@ router.delete("/:id", async (req, res) => {
       : { _id: req.params.id, ...personalTaskFilter(req.user.userId) };
     const task = await Task.findOneAndDelete(taskFilter);
     if (!task) return res.status(404).json({ message: "Task not found" });
+    emitWorkspaceTask(req, "workspace:task-deleted", task);
     res.json({ message: "Deleted successfully", task });
   } catch (error) {
     res.status(400).json({ message: error.message });

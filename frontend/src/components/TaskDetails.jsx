@@ -160,10 +160,10 @@ const TaskDetails = () => {
     <main className="mx-auto max-w-4xl px-8 py-8 max-sm:px-4">
 
       <Link
-        to={`/tasks${workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : ""}`}
+        to={workspaceId ? `/workspaces/${workspaceId}` : "/tasks"}
         className="mb-6 inline-flex rounded-md text-sm font-medium text-[#315477] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#203b5e]"
       >
-        Back to tasks
+        {workspaceId ? "Back to workspace" : "Back to tasks"}
       </Link>
 
       {loading ? (

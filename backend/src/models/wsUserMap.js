@@ -20,5 +20,5 @@ const wsUserMapSchema = new mongoose.Schema({
 
 wsUserMapSchema.index({ userId: 1, workspaceId: 1 }, { unique: true });
                        // (model name,Schema , DB collection name)
-const map = mongoose.model("wsUserMap", wsUserMapSchema, "wsUserMaps");
-export default map;
+const Map = mongoose.model("wsUserMap", wsUserMapSchema, "wsUserMaps");
+export default Map;

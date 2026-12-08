@@ -11,42 +11,27 @@ import workspaceRouter from "./routes/workSpace.js"
 
 import requireAuth from "./middlewares/auth.js";
 import aiRateLimiter from "./middlewares/rateLimit.js";
+import socketAuth from "./sockets/socketAuth.js";
+import socketHandler from "./sockets/socketHandler.js";
+import workspaceHandler from "./sockets/workspaceHandler.js";
+import logger from "./config/logger.js"
+
 
 import http from "http";
 import { Server } from "socket.io";
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server);
-
-io.on("connection", (socket) => {
-    console.log("A user connected:", socket.id);
-    //io.emit("connection_message", "Welcome to the Socket.IO server!");
-    
-    socket.on("send_message", (data) => {
-        console.log("Received message:", data);
-        socket.broadcast.emit("receive_message", 
-            {
-                message: data.message,
-                response: "Message received successfully"
-            }
-        );
-    });
-    socket.on("join_room",(roomId) => {
-      console.log("User is needed to join roomId ", roomId);
-      if(roomId){
-        socket.join(roomId)
-        console.log("Added to a room", socket.rooms);
-      }
-
-    })
-
-
-    socket.on("disconnect", () => {
-        console.log("A user disconnected:", socket.id);
-    });
-
+const io = new Server(server, {
+  cors: {
+    origin: process.env.CLIENT_URL || "http://localhost:5173",
+  },
 });
+
+io.use(socketAuth);
+workspaceHandler(io);
+socketHandler(io);
+app.set("io", io);
 
 const PORT = process.env.PORT || 3000;
 const MONGO_URI = process.env.MONGO_URL;
@@ -58,7 +43,7 @@ app.use(express.json());
 
 // Request logging
 app.use((req, res, next) => {
-  console.log("Received request:", req.method, req.path);
+  logger.info("Received request:", req.method, req.path);
   next();
 });
 
@@ -79,9 +64,7 @@ app.use("/api/workspaces", requireAuth,workspaceRouter);
 
 // Task routes
 app.use(
-  "/api/tasks",
-  requireAuth,
-  taskRouter
+  "/api/tasks",  requireAuth, taskRouter
 );
 
 // User routes
@@ -119,15 +102,15 @@ if (!MONGO_URI) {
 mongoose
   .connect(MONGO_URI)
   .then(() => {
-    console.log(
+    logger.info(
       `MongoDB connected to database: ${mongoose.connection.name}`
     );
 
     server.listen(PORT, () => {
-      console.log(`Server running at http://localhost:${PORT}`);
+      logger.info(`Server running at http://localhost:${PORT}`);
     });
     // server.listen(3000 , () => {
-    //   console.log(`Server Running at http://localhost`)
+    //   logger.info(`Server Running at http://localhost`)
     // })
 
   })

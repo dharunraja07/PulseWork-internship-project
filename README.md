@@ -39,9 +39,13 @@ Open the local URL printed by Vite.
 - `GET/POST /api/tasks`
 - `GET/PUT/DELETE /api/tasks/:id`
 - `GET/POST /api/workspaces`
+- `GET /api/workspaces/:workspaceId/members` and admin-only `POST /api/workspaces/:workspaceId/members` (add an existing user by email)
 - `GET /api/tasks?workspaceId=<id>` (workspace members only)
 - `POST /api/tasks/wsTask` (creates a task in a workspace the user belongs to)
 - Workspace task detail, update, delete, AI summary, and attachment requests use the same `workspaceId` query parameter.
+- Workspace task lists receive live create, update, delete, and attachment changes through authenticated Socket.IO rooms; the REST API remains the persistence path.
+- Open a workspace at `/workspaces/:workspaceId` to manage its members and collaborate on its task board.
+- New tasks can be created in any workspace the current user belongs to by selecting its destination in the task form.
 - `GET/POST /api/users`
 - `GET/PUT/DELETE /api/users/:id`
 - `POST /api/auth/register`

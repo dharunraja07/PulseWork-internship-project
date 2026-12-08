@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import TaskForm from "./TaskForm";
-import api from "../api";
+import api, { socket } from "../api";
 
 const API_URL = "/api/tasks";
 const statusFilters = ["All", "To do", "In progress", "Done"];
 
-const Tasks = () => {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const workspaceId = searchParams.get("workspaceId");
+const Tasks = ({ workspaceId: workspaceIdProp = null }) => {
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const workspaceId = workspaceIdProp || searchParams.get("workspaceId");
   const searchQuery = (searchParams.get("q") ?? "").trim().toLowerCase();
   const [statusFilter, setStatusFilter] = useState("All");
   const [tasks, setTasks] = useState([]);
@@ -50,6 +51,54 @@ const Tasks = () => {
       });
   }, []);
 
+  useEffect(() => {
+    if (!workspaceId) return undefined;
+
+    const handleCreated = (task) => {
+      setTasks((current) => current.some((item) => item._id === task._id)
+        ? current
+        : [task, ...current]);
+    };
+    const handleUpdated = (task) => {
+      setTasks((current) => current.some((item) => item._id === task._id)
+        ? current.map((item) => item._id === task._id ? task : item)
+        : [task, ...current]);
+    };
+    const handleDeleted = (task) => {
+      setTasks((current) => current.filter((item) => item._id !== task._id));
+    };
+    const joinWorkspace = () => {
+      socket.emit("workspace:join", workspaceId, (result) => {
+        if (!result?.ok) {
+          setError(result?.message ?? "Unable to join workspace updates.");
+        }
+      });
+    };
+    const handleConnectionError = () => {
+      setError("Live workspace updates are unavailable. Task changes still save to the server.");
+    };
+
+    socket.on("connect", joinWorkspace);
+    socket.on("connect_error", handleConnectionError);
+    socket.on("workspace:task-created", handleCreated);
+    socket.on("workspace:task-updated", handleUpdated);
+    socket.on("workspace:task-deleted", handleDeleted);
+    socket.connect();
+    if (socket.connected) joinWorkspace();
+
+    return () => {
+      socket.off("connect", joinWorkspace);
+      socket.off("connect_error", handleConnectionError);
+      socket.off("workspace:task-created", handleCreated);
+      socket.off("workspace:task-updated", handleUpdated);
+      socket.off("workspace:task-deleted", handleDeleted);
+      if (socket.connected) {
+        socket.emit("workspace:leave", workspaceId);
+        socket.disconnect();
+      }
+    };
+  }, [workspaceId]);
+
   const closeForm = () => {
     setEditingTask(null);
     setIsFormOpen(false);
@@ -57,19 +106,25 @@ const Tasks = () => {
 
   const handleSave = (formData) => {
     setError("");
+    const { workspaceId: targetWorkspaceId, ...taskData } = formData;
     const request = editingTask
-      ? api.put(`${API_URL}/${editingTask._id}`, formData, requestConfig)
-      : workspaceId
-        ? api.post(`${API_URL}/wsTask`, { ...formData, workspaceId })
-        : api.post(API_URL, formData);
+      ? api.put(`${API_URL}/${editingTask._id}`, taskData, requestConfig)
+      : targetWorkspaceId
+        ? api.post(`${API_URL}/wsTask`, { ...taskData, workspaceId: targetWorkspaceId })
+        : api.post(API_URL, taskData);
 
     return request.then(({ data }) => {
       if (editingTask) {
         setTasks((current) => current.map((task) => task._id === data.task._id ? data.task : task));
+      } else if ((targetWorkspaceId || null) !== (workspaceId || null)) {
+        closeForm();
+        navigate(targetWorkspaceId ? `/workspaces/${targetWorkspaceId}` : "/tasks");
       } else {
-        setTasks((current) => [data, ...current]);
+        setTasks((current) => current.some((task) => task._id === data._id)
+          ? current
+          : [data, ...current]);
+        closeForm();
       }
-      closeForm();
     }).catch((error) => {
       setError(error.response?.data?.message || "Unable to save the task.");
     });
@@ -110,29 +165,6 @@ const Tasks = () => {
 
   return (
     <main className="mx-auto max-w-6xl px-8 py-8 max-sm:px-4">
-      <label className="mb-5 flex max-w-sm flex-col gap-2 text-sm font-medium text-[#203b5e]">
-        Task location
-        <select
-          value={workspaceId ?? ""}
-          onChange={(event) => {
-            const nextWorkspaceId = event.target.value;
-            const nextParams = new URLSearchParams(searchParams);
-            setError("");
-            if (nextWorkspaceId) nextParams.set("workspaceId", nextWorkspaceId);
-            else nextParams.delete("workspaceId");
-            setSearchParams(nextParams);
-          }}
-          className="min-h-11 rounded-md border-2 border-[#929db0] bg-white px-3 text-[#242424] focus-visible:outline-2 focus-visible:outline-[#203b5e]"
-        >
-          <option value="">Personal tasks</option>
-          {workspaces.map((workspace) => (
-            <option key={workspace._id} value={workspace._id}>
-              {workspace.name}
-            </option>
-          ))}
-        </select>
-      </label>
-
       <div className="mb-6 flex items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold text-[#203b5e]">
           {selectedWorkspace ? `${selectedWorkspace.name} tasks` : "Tasks"}
@@ -163,8 +195,10 @@ const Tasks = () => {
 
       {isFormOpen && (
         <TaskForm
-          key={editingTask?._id ?? "new"}
+          key={editingTask?._id ?? `new-${workspaceId ?? "personal"}`}
           task={editingTask}
+          workspaces={workspaces}
+          defaultWorkspaceId={workspaceId}
           onSubmit={handleSave}
           onCancel={closeForm}
         />

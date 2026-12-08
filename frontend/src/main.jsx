@@ -27,6 +27,7 @@ createRoot(document.getElementById('root')).render(
         <Route path="tasks" element={<Tasks />} />
         <Route path="tasks/:taskId" element={<TaskDetails />} />
         <Route path="workspaces" element={<Workspaces />} />
+        <Route path="workspaces/:workspaceId" element={<Workspaces />} />
            </Route>
       </Route>
     </Routes>

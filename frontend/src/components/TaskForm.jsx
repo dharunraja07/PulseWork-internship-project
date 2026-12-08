@@ -11,9 +11,10 @@ const taskSchema = z.object({
   description: z.string(),
   status: z.enum(["To do", "In progress", "Done"]),
   owner: z.string().trim().min(1, "Enter a task owner."),
+  workspaceId: z.string().optional(),
 });
 
-const TaskForm = ({ task, onSubmit, onCancel }) => {
+const TaskForm = ({ task, workspaces = [], defaultWorkspaceId, onSubmit, onCancel }) => {
   const {
     register,
     handleSubmit,
@@ -25,6 +26,7 @@ const TaskForm = ({ task, onSubmit, onCancel }) => {
       description: task?.description ?? "",
       status: task?.status ?? "To do",
       owner: task?.owner ?? "",
+      workspaceId: defaultWorkspaceId ?? "",
     },
   });
 
@@ -90,6 +92,23 @@ const TaskForm = ({ task, onSubmit, onCancel }) => {
             </span>
           )}
         </label>
+
+        {!task && (
+          <label className="col-span-full flex min-w-0 flex-col gap-1.5 text-sm text-[#303030]">
+            <span>Save in workspace</span>
+            <select
+              {...register("workspaceId")}
+              className="min-h-12 w-full rounded-md border-2 border-[#929db0] bg-white px-[13px] py-[11px] text-[#242424] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#203b5e]"
+            >
+              <option value="">Personal tasks</option>
+              {workspaces.map((workspace) => (
+                <option key={workspace._id} value={workspace._id}>
+                  {workspace.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
 
       <div className="mt-8 flex items-center justify-between gap-4 max-sm:flex-col-reverse max-sm:items-stretch">
