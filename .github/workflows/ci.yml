@@ -7,13 +7,12 @@ on:
 
 jobs:
   sample-test:
-    runner: ubuntu-latest
+    runs-on: ubuntu-latest
 
-    step:
-      name: I need to print something
-      run: echo 'I am printing it via the github actions'
-
-      step:
-        name: I can make CI checks
-        run: echo 'CI validation goes here'
-        
+    steps:
+      - name: I need to print something
+        run: echo 'I am printing it via the github actions'
+ 
+      steps:
+        - name: I can make CI checks
+          run: echo 'CI validation goes here'
