@@ -1,8 +1,7 @@
 
 import axios from "axios";
-import { socket } from "./socket";
+import { API_BASE_URL, socket } from "./socket";
 
-const API_BASE_URL = import.meta.env.VITE_API_URL;
 const api = axios.create({
   baseURL: API_BASE_URL,
 });

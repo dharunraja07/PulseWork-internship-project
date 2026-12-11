@@ -35,6 +35,12 @@ npm run dev
 
 Open the local URL printed by Vite.
 
+## Deployment configuration
+
+The Vercel deployment serves the frontend; it does not serve the Express API. The frontend is configured to call the deployed Render API at `https://pulsework-ai-se4p.onrender.com` in production and `http://localhost:3000` in development. If `VITE_API_URL` is set in the Vercel project, make sure it is `https://pulsework-ai-se4p.onrender.com` (without `/api`) and redeploy the frontend.
+
+The backend allows requests from the deployed Vercel frontend and localhost. Set `CLIENT_URL` on the backend host if using another frontend domain. The backend also requires `MONGO_URL` and `JWT_SECRET` to be configured in its deployment environment.
+
 ## API routes
 - `GET/POST /api/tasks`
 - `GET/PUT/DELETE /api/tasks/:id`

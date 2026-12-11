@@ -23,9 +23,15 @@ import { Server } from "socket.io";
 
 const app = express();
 const server = http.createServer(app);
+const allowedOrigins = [
+  process.env.CLIENT_URL,
+  "https://pulse-work-internship-project.vercel.app",
+  "http://localhost:5173",
+].filter((origin, index, origins) => origin && origins.indexOf(origin) === index);
+
 const io = new Server(server, {
   cors: {
-    origin: process.env.CLIENT_URL || "http://localhost:5173",
+    origin: allowedOrigins,
   },
 });
 
@@ -47,9 +53,7 @@ app.use(
 const PORT = process.env.PORT || 3000;
 const MONGO_URI = process.env.MONGO_URL;
 
-app.use(cors({
-  origin: process.env.CLIENT_URL || "http://localhost:5173",
-}));
+app.use(cors({ origin: allowedOrigins }));
 app.use(express.json());
 
 // Request logging
